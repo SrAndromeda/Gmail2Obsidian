@@ -1,0 +1,29 @@
+# ── Credenciales ─────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+credentials.json
+token.json
+*.pem
+*.key
+
+# ── Datos personales: NUNCA al repo ──────────────────────────
+# Correos descargados, notas generadas, índices de importación
+.cache/
+.tmp-import/
+state/
+local/
+
+# ── Entorno y artefactos ─────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+.pytest_cache/
+.ruff_cache/
+uv.lock
+
+# ── Sistema ──────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
