@@ -1,0 +1,19 @@
+# Solo para herramienta de desarrollo (ruff). El proyecto no es un paquete
+# instalable: son scripts que se ejecutan desde el repo.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", ".cache", ".tmp-import", "state", "local"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RET", "C4", "PIE", "RUF"]
+ignore = [
+    "SIM108", # ternario vs if/else: cuestión de gusto
+    "RUF001", # homoglifos intencionados en mensajes en español
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"AGENTS.md" = ["ALL"]

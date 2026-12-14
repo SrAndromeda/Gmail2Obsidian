@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compilación (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # Los scripts necesitan credenciales de Gmail, así que en CI solo se
+      # comprueba que compilan. Nada de red ni de secretos.
+      - name: Compilar scripts
+        run: python -m compileall -q scripts
+
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: check --output-format=github
+
+      - name: Formato
+        uses: astral-sh/ruff-action@v3
+        with:
+          args: format --check --diff
+
+  secretos:
+    name: Sin secretos ni datos personales
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar el árbol
+        run: |
+          set -uo pipefail
+          fallos=0
+
+          # Ficheros de credenciales y directorios de datos que nunca deben
+          # aparecer versionados.
+          for patron in .env credentials.json token.json; do
+            if git ls-files --error-unmatch "$patron" >/dev/null 2>&1; then
+              echo "::error::$patron está versionado"
+              fallos=1
+            fi
+          done
+
+          for dir in .cache .tmp-import state local; do
+            if [ -n "$(git ls-files "$dir")" ]; then
+              echo "::error::$dir contiene ficheros versionados"
+              fallos=1
+            fi
+          done
+
+          # Una contraseña de aplicación son 16 caracteres alfanuméricos.
+          # Se excluye la documentación, donde el placeholder es legítimo.
+          if git grep -nIE 'GMAIL_APP_PASSWORD=[A-Za-z0-9]{16}' -- . ':!*.md'; then
+            echo "::error::posible contraseña de aplicación versionada"
+            fallos=1
+          fi
+
+          exit "$fallos"

@@ -1,9 +1,16 @@
-# gmail-obsidian
+# Gmail2Obsidian
+
+[![CI](https://github.com/SrAndromeda/Gmail2Obsidian/actions/workflows/ci.yml/badge.svg)](https://github.com/SrAndromeda/Gmail2Obsidian/actions/workflows/ci.yml)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
 Herramientas para **extraer correos de Gmail y convertirlos en notas de un vault de Obsidian**.
 
 Método: **IMAP + contraseña de aplicación**, acceso de **solo lectura**.
 Sin dependencias externas: todo el núcleo es Python stdlib (`imaplib`, `email`).
+
+> El proyecto nació como `gmail-obsidian`. Los **identificadores de configuración**
+> conservan ese nombre por compatibilidad: `~/.config/gmail-obsidian/.env` y el
+> servicio `gmail-obsidian` del llavero. El nombre comercial es Gmail2Obsidian.
 
 ---
 
@@ -19,6 +26,7 @@ Sin dependencias externas: todo el núcleo es Python stdlib (`imaplib`, `email`)
 8. [Manejo de secretos](#8-manejo-de-secretos)
 9. [Plan B: OAuth y Takeout](#9-plan-b-oauth-y-takeout)
 10. [Estructura](#10-estructura)
+11. [Desarrollo](#11-desarrollo)
 
 ---
 
@@ -316,9 +324,12 @@ humana: `op read 'op://...' | script --auth-stdin` (Touch ID).
 ## 10. Estructura
 
 ```
-gmail-obsidian/
+Gmail2Obsidian/
 ├── README.md
 ├── AGENTS.md                 ← convenciones para sesiones de agente
+├── LICENSE
+├── pyproject.toml            ← configuración de ruff (solo desarrollo)
+├── .github/workflows/ci.yml  ← lint, compilación y comprobación de secretos
 ├── .env.example              ← plantilla de credenciales
 ├── scripts/
 │   ├── check_connection.py   ← verificación IMAP de solo lectura
@@ -335,6 +346,26 @@ gmail-obsidian/
 `local/` está en `.gitignore` a propósito: ahí van las piezas que dependen de **tu**
 vault (plantilla de nota, nombres de carpeta, parsers de un boletín concreto).
 El repo público se queda con lo genérico y reutilizable.
+
+---
+
+## 11. Desarrollo
+
+El repo no tiene dependencias de ejecución. Para desarrollo solo hace falta `ruff`:
+
+```bash
+uvx ruff check scripts
+uvx ruff format scripts
+```
+
+El CI (`.github/workflows/ci.yml`) corre en cada push y PR:
+
+| Job | Qué hace |
+|---|---|
+| `Lint y compilación` | `ruff format --check`, `ruff check` y compilación en Python 3.11 / 3.12 / 3.13 |
+| `Sin secretos en el árbol` | falla si `.env`, `credentials.json`, `token.json`, `.cache/`, `state/` o `local/` aparecen versionados, o si hay una contraseña de aplicación con pinta real |
+
+Los scripts no se ejecutan en CI: necesitan credenciales de Gmail y eso no va en un runner.
 
 ---
 

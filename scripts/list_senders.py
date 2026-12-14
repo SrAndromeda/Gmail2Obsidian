@@ -14,6 +14,7 @@ de que el mensaje conserve la etiqueta. Solo lectura.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import imaplib
 import re
 import sys
@@ -33,7 +34,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", default=None)
     ap.add_argument("--query", required=True)
-    ap.add_argument("--mailbox", default=None, help="Buzón concreto (por defecto, All Mail o INBOX)")
+    ap.add_argument(
+        "--mailbox", default=None, help="Buzón concreto (por defecto, All Mail o INBOX)"
+    )
     ap.add_argument("--auth-stdin", action="store_true", help="Lee la contraseña de stdin (pipes)")
     args = ap.parse_args()
 
@@ -65,7 +68,6 @@ def main() -> int:
                 if not isinstance(item, tuple):
                     continue
                 head, body = item
-                blob = (head or b"") + (body or b"")
                 gid = re.search(rb"X-GM-MSGID (\d+)", head)
                 thr = re.search(rb"X-GM-THRID (\d+)", head)
                 labs = re.search(rb"X-GM-LABELS \(([^)]*)\)", head)
@@ -84,13 +86,13 @@ def main() -> int:
                 )
 
         for r in rows:
-            print("\t".join([r["msgid"], r["thrid"], r["date"], r["from"], r["subject"], r["labels"]]))
+            print(
+                "\t".join([r["msgid"], r["thrid"], r["date"], r["from"], r["subject"], r["labels"]])
+            )
         return 0
     finally:
-        try:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
             conn.logout()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

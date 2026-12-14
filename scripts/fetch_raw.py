@@ -16,11 +16,12 @@ Lee el secreto con el mismo orden que check_connection.py
 from __future__ import annotations
 
 import argparse
+import contextlib
 import email
 import email.utils
 import hashlib
-import json
 import imaplib
+import json
 import re
 import sys
 from datetime import datetime
@@ -50,7 +51,9 @@ def main() -> int:
     ap.add_argument("--user", default=None)
     ap.add_argument("--query", required=True)
     ap.add_argument("--slug", required=True)
-    ap.add_argument("--mailbox", default=None, help="Buzón concreto (por defecto, All Mail o INBOX)")
+    ap.add_argument(
+        "--mailbox", default=None, help="Buzón concreto (por defecto, All Mail o INBOX)"
+    )
     ap.add_argument("--auth-stdin", action="store_true", help="Lee la contraseña de stdin (pipes)")
     ap.add_argument("--cache", default=".cache")
     ap.add_argument("--force", action="store_true", help="Redescargar aunque el .eml exista")
@@ -104,11 +107,18 @@ def main() -> int:
             manifest.append(
                 {
                     "msgid": msgid,
-                    "thrid": (re.search(rb"X-GM-THRID (\d+)", head).group(1).decode()
-                              if re.search(rb"X-GM-THRID (\d+)", head) else ""),
-                    "labels": (re.search(rb"X-GM-LABELS \(([^)]*)\)", head).group(1)
-                               .decode("utf-8", errors="replace")
-                               if re.search(rb"X-GM-LABELS \(([^)]*)\)", head) else ""),
+                    "thrid": (
+                        re.search(rb"X-GM-THRID (\d+)", head).group(1).decode()
+                        if re.search(rb"X-GM-THRID (\d+)", head)
+                        else ""
+                    ),
+                    "labels": (
+                        re.search(rb"X-GM-LABELS \(([^)]*)\)", head)
+                        .group(1)
+                        .decode("utf-8", errors="replace")
+                        if re.search(rb"X-GM-LABELS \(([^)]*)\)", head)
+                        else ""
+                    ),
                     "date": decode_mime_header(msg.get("Date", "")),
                     "subject": decode_mime_header(msg.get("Subject", "")),
                     "from": decode_mime_header(msg.get("From", "")),
@@ -126,10 +136,8 @@ def main() -> int:
         print(f"✓ {added} nuevos, {len(manifest)} en el manifest → {out_dir}", file=sys.stderr)
         return 0
     finally:
-        try:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
             conn.logout()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

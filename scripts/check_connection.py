@@ -20,6 +20,7 @@ Solo lectura: nunca ejecuta STORE, EXPUNGE, MOVE ni DELETE.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import email.header
 import getpass
 import imaplib
@@ -83,6 +84,7 @@ def keychain_password(account: str, service: str | None = None) -> str | None:
             capture_output=True,
             text=True,
             timeout=10,
+            check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
@@ -104,7 +106,10 @@ def read_password_from_stdin() -> str | None:
 
 
 def resolve_credentials(user: str | None, stdin_password: str | None = None) -> tuple[str, str]:
-    env = {**load_env_file(ENV_FILE), **{k: v for k, v in os.environ.items() if k.startswith("GMAIL_")}}
+    env = {
+        **load_env_file(ENV_FILE),
+        **{k: v for k, v in os.environ.items() if k.startswith("GMAIL_")},
+    }
     # El entorno GANA sobre el archivo: permite sobrescribir sin editar nada.
     user = user or os.environ.get("GMAIL_USER") or env.get("GMAIL_USER")
 
@@ -141,7 +146,7 @@ def _decode_once(text: str) -> str:
     """Una pasada de decode_header sobre un header YA en str."""
     try:
         parts = email.header.decode_header(text)
-    except Exception:
+    except (TypeError, ValueError, LookupError):
         return text
     out: list[str] = []
     for chunk, charset in parts:
@@ -209,8 +214,12 @@ def select_mailbox(conn: imaplib.IMAP4, requested: str | None = None) -> str | N
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verifica el acceso IMAP de solo lectura a Gmail.")
     parser.add_argument("--user", help="Dirección de Gmail (por defecto GMAIL_USER).")
-    parser.add_argument("--query", help="Query en sintaxis Gmail (X-GM-RAW) para probar la búsqueda.")
-    parser.add_argument("-n", "--num", type=int, default=10, help="Cuántos mensajes mostrar de la query.")
+    parser.add_argument(
+        "--query", help="Query en sintaxis Gmail (X-GM-RAW) para probar la búsqueda."
+    )
+    parser.add_argument(
+        "-n", "--num", type=int, default=10, help="Cuántos mensajes mostrar de la query."
+    )
     parser.add_argument("--no-labels", action="store_true", help="No listar etiquetas.")
     parser.add_argument(
         "--auth-stdin",
@@ -219,7 +228,9 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    user, password = resolve_credentials(args.user, read_password_from_stdin() if args.auth_stdin else None)
+    user, password = resolve_credentials(
+        args.user, read_password_from_stdin() if args.auth_stdin else None
+    )
 
     print(f"→ Conectando a {HOST}:{PORT} como {user} ...", flush=True)
     try:
@@ -233,22 +244,35 @@ def main() -> int:
             conn.login(user, password)
         except imaplib.IMAP4.error as exc:
             print(f"✗ Login rechazado: {exc}", file=sys.stderr)
-            print("  Revisa: contraseña de aplicación (16 chars, sin espacios), 2FA activo, IMAP habilitado.", file=sys.stderr)
-            print("  Fuente usada: entorno > llavero > ~/.config/gmail-obsidian/.env", file=sys.stderr)
+            print(
+                "  Revisa: contraseña de aplicación (16 chars, sin espacios), "
+                "2FA activo, IMAP habilitado.",
+                file=sys.stderr,
+            )
+            print(
+                "  Fuente usada: entorno > llavero > ~/.config/gmail-obsidian/.env", file=sys.stderr
+            )
             return 1
 
         print("✓ Login OK")
 
         caps = conn.capabilities
         has_gm_ext = "X-GM-EXT-1" in caps
-        print(f"{'✓' if has_gm_ext else '✗'} Extensiones Gmail (X-GM-EXT-1): {'sí' if has_gm_ext else 'NO'}")
+        estado = "sí" if has_gm_ext else "NO"
+        print(f"{'✓' if has_gm_ext else '✗'} Extensiones Gmail (X-GM-EXT-1): {estado}")
         if not has_gm_ext:
-            print("  Aviso: sin X-GM-MSGID/THRID/LABELS/RAW el importador no podrá usar el diseño previsto.", file=sys.stderr)
+            print(
+                "  Aviso: sin X-GM-MSGID/THRID/LABELS/RAW el importador no podrá "
+                "usar el diseño previsto.",
+                file=sys.stderr,
+            )
 
         typ, data = conn.select("INBOX", readonly=True)
         if typ != "OK":
             print(f"✗ SELECT INBOX falló: {data}", file=sys.stderr)
-            print("  ¿Está IMAP habilitado en Gmail → Ajustes → Reenvío y POP/IMAP?", file=sys.stderr)
+            print(
+                "  ¿Está IMAP habilitado en Gmail → Ajustes → Reenvío y POP/IMAP?", file=sys.stderr
+            )
             return 1
         total = data[0].decode() if data and data[0] else "?"
         print(f"✓ INBOX seleccionado (readonly), {total} mensajes")
@@ -298,8 +322,10 @@ def main() -> int:
                 frm = re.search(rb"^From:\s*(.*)$", blob, re.MULTILINE)
                 date = re.search(rb"^Date:\s*(.*)$", blob, re.MULTILINE)
 
-                print(f"\n  MSGID {msgid.group(1).decode() if msgid else '?'}  "
-                      f"THRID {thrid.group(1).decode() if thrid else '?'}")
+                print(
+                    f"\n  MSGID {msgid.group(1).decode() if msgid else '?'}  "
+                    f"THRID {thrid.group(1).decode() if thrid else '?'}"
+                )
                 print(f"    From : {decode_mime_header(frm.group(1)) if frm else '?'}")
                 print(f"    Date : {decode_mime_header(date.group(1)) if date else '?'}")
                 print(f"    Subj : {decode_mime_header(subj.group(1)) if subj else '?'}")
@@ -307,10 +333,8 @@ def main() -> int:
         print("\n✓ Verificación completa. Nada fue modificado (solo lectura).")
         return 0
     finally:
-        try:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
             conn.logout()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":
